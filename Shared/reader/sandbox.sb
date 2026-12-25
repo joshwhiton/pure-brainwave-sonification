@@ -1,0 +1,17 @@
+(version 1)
+; BrainFlow runs here. Bluetooth is reached through system services, so it needs no network.
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (literal "/dev/null") (literal "/dev/dtracehelper"))
+(deny file-read* (subpath "/Users") (subpath "/Volumes"))
+(allow file-read-metadata (subpath "/Users"))
+(allow file-read* (subpath (param "READER")) (subpath (param "PYROOT")))
+(deny process-fork)
+(deny process-exec*)
+(allow process-exec (subpath (param "READER")) (subpath (param "PYROOT")))
+(deny appleevent-send)
+(deny mach-lookup
+  (global-name "com.apple.pasteboard.1")
+  (global-name "com.apple.SecurityServer")
+  (global-name "com.apple.securityd.xpc"))

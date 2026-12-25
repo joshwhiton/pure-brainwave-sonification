@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brainwave</title>
+<style>
+  :root { color-scheme: dark; --dim: #a09bb0; }
+  html, body { margin: 0; height: 100%; background: #04050a; overflow: hidden; color: #cfc9dc; font: 400 15px/1.5 ui-rounded, system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  [hidden] { display: none !important; }
+  #hint { position: fixed; inset: 104px 0 auto; margin: 0; padding: 0 24px; text-align: center; opacity: 0; transition: opacity 1.2s; pointer-events: none; text-shadow: 0 0 8px #04050a, 0 0 3px #04050a; }
+  #hint.on { opacity: .9; }
+  /* Each band, under its own part of the landscape. Click to turn it on or off. */
+  #marks { transition: opacity .6s; }
+  #marks.off { opacity: 0; visibility: hidden; }
+  #marks button { position: fixed; bottom: 44px; box-sizing: border-box; min-height: 44px; padding: 4px 0 0; overflow: hidden; white-space: nowrap;
+      border-radius: 0; border-top: 2px solid var(--c); background: none; font-size: 13px; line-height: 1.3; color: #cfc9dc; opacity: .75; transition: opacity .3s; }
+  #marks button:hover { opacity: 1; }
+  #marks small { display: block; font-size: 11px; opacity: .65; font-variant-numeric: tabular-nums; }
+  #marks button[aria-pressed=false] { opacity: .35; border-top-style: dashed; }
+  #marks button[aria-pressed=false] span { text-decoration: line-through; }
+  #peaks { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #peaks span { position: absolute; left: 0; top: 0; font-size: 15px; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; transition: opacity .25s;
+      text-shadow: 0 0 6px #04050a, 0 0 2px #04050a; will-change: transform; }
+  #peaks small { font-size: 11px; opacity: .7; }
+  /* The controls show while the mouse moves, then fade. */
+  #ui { opacity: 1; transition: opacity .3s; }
+  .still #ui:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; transition-duration: 1.2s; }
+  body.still { cursor: none; }
+  #ui[inert] { opacity: .3; }
+  [inert] { pointer-events: none; }
+  #keys { position: fixed; inset: 12px 0 auto; margin: 0; padding: 0 16px; text-align: center; font-size: 13px; color: var(--dim); }
+  #keys kbd { font: inherit; color: #e6e1f0; margin-left: 14px; }
+  #mutes { position: fixed; inset: 44px 24px auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  #bands { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  #more { position: fixed; inset: auto 0 6px; display: flex; justify-content: center; align-items: center; gap: 4px 20px; }
+  button { font: inherit; color: var(--dim); background: none; border: 0; cursor: pointer; padding: 4px 8px; border-radius: 9px; }
+  button:hover, #more button[aria-pressed=true] { color: #fff; }
+  #more { font-size: 13px; }
+  @media (max-width: 1000px) { #more { gap: 0 8px; } #more #artifactsName > span { font-size: 0; } #artifactsName > span::after { content: "Artifacts"; font-size: 13px; } }
+  #artifacts { display: flex; align-items: center; white-space: nowrap; color: var(--dim); }
+  #artifactsName { margin-right: 6px; }
+  #artifacts button { padding: 4px 7px; }
+  #artifacts button[aria-pressed=true] { text-decoration: underline; text-underline-offset: 4px; }
+  #mutes button { min-height: 44px; padding: 6px 16px; background: #0a0b13b8; border: 1px solid #2b2a3a; }
+  #mutes button[aria-pressed=true] { color: #fff; border-color: var(--c, #8d889c); }
+  #mutes button[aria-pressed=false] { opacity: .75; }
+  #mutes .side[aria-pressed=false] { text-decoration: line-through; }
+  #mutes .side { font-size: 18px; min-width: 104px; min-height: 52px; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  input { width: 100px; accent-color: #a99fd0; }
+  @media (max-width: 760px) { #bands { order: 3; flex-basis: 100%; } #keys { font-size: 12px; } #keys kbd { margin-left: 8px; } #mutes { top: 60px; } }
+</style>
+<canvas id="c" aria-label="The sound as a landscape: the front line is now"></canvas>
+<div id="marks" role="group" aria-label="Bands: turn on or off"></div>
+<div id="peaks" aria-hidden="true"></div>
+<p id="hint" role="status"></p>
+<div id="ui" inert>
+  <p id="keys"><kbd>L</kbd> <kbd style="margin:0">R</kbd> mute a side <kbd>1–5</kbd> solo bands <kbd>0</kbd> all bands <kbd>Space</kbd> sound <kbd>N</kbd> numbers <kbd>G</kbd> labels <kbd>F</kbd> full screen</p>
+  <div id="mutes"><div id="bands" role="group" aria-label="Bands: play alone, or add"></div></div>
+  <div id="more">
+    <button id="sound" aria-pressed="true">Sound on</button><input id="volume" type="range" min="0" max="1" step="0.01" aria-label="Volume">
+    <button id="measure">Measure baseline</button><button id="above" hidden>Only above baseline</button>
+    <div id="artifacts" role="group" aria-labelledby="artifactsName"><span id="artifactsName"><span>Non-brain artifact reduction</span></span><button
+      data-to="off" title="Hear everything the sensors pick up, including blinks, movement and muscle">Off</button><button
+      data-to="light" title="Silence a side for about a second when it swings 150 µV or more: big movements and strong blinks">Light</button><button
+      data-to="strong" title="Silence a side for about a second when it swings 75 µV or more: smaller blinks and twitches too">Strong</button></div>
+    <button id="numbers" aria-pressed="true">Numbers on</button>
+    <button id="picture" aria-pressed="true">Picture on</button>
+  </div>
+</div>
+<script>
+"use strict";
+/* The controls. They work without the picture. Every click asks Brainwave, and the buttons show what it says it is doing,
+   so they stay right when an agent or ctl.py changes something. */
+const $ = id => document.getElementById(id), hint = $("hint");
+let hintTimer;
+function say(t, s = 6) { hint.textContent = t; hint.classList.add("on"); clearTimeout(hintTimer);
+  if (s) hintTimer = setTimeout(() => hint.classList.remove("on"), s * 1000); }
+
+// Color follows frequency smoothly, 1 to 45 Hz: ember, rose, violet, blue, sea green. No band edges.
+const STOPS = [[1, .42, .16], [1, .30, .42], [.70, .36, 1], [.28, .55, 1], [.22, .95, .82]];
+const color = f => { const x = Math.min(.999, Math.max(0, Math.log(f / 1.5) / Math.log(30))) * 4, i = x | 0, k = x - i;
+  return STOPS[i].map((c, n) => c + k * (STOPS[i + 1][n] - c)); };
+const BANDS = ["full", "delta", "theta", "alpha", "beta", "gamma"], RANGE = ["1–45 Hz", "1–4 Hz", "4–8 Hz", "8–13 Hz", "13–30 Hz", "30–45 Hz"];
+const MIDDLE = [0, 2, 5.7, 10.2, 19.7, 36.7];
+
+const please = c => fetch("/do", { method: "POST", body: JSON.stringify(c) }).then(async r => say(await r.text(), 4),
+  () => say("Brainwave isn't running", 4));
+const press = (b, on) => { if (b.getAttribute("aria-pressed") !== String(on)) b.setAttribute("aria-pressed", on); };
+const label = (b, t) => { if (b.textContent !== t) b.textContent = t; };
+const pressed = b => b.getAttribute("aria-pressed") === "true";
+
+const mutes = {};
+const toggle = (b, name) => please({ do: pressed(b) ? "mute" : "unmute", what: [name] });
+const title = n => n[0].toUpperCase() + n.slice(1);
+for (const n of ["left", "right"]) {
+  const b = mutes[n] = document.createElement("button"); b.className = "side"; b.textContent = title(n); b.title = "Mute or unmute the " + n + " side";
+  b.onclick = () => toggle(b, n);
+  n === "left" ? $("mutes").prepend(b) : $("mutes").append(b);
+}
+/* Top row: the first click plays a band alone, more clicks add bands or take them away; with none left, all come back.
+   Lit means chosen, so with everything playing none is lit. */
+const solos = {}, zones = {}, ALL = BANDS.slice(1), EDGES = [1, 4, 8, 13, 30, 45];
+const solo = n => {
+  const now = state.bands, next = now.length === ALL.length ? [n] : now.includes(n) ? now.filter(b => b !== n) : [...now, n];
+  please({ do: "bands", bands: next.length ? next : ["all"] });
+};
+const place = f => 48.25 * Math.log(f) / Math.log(45);  // percent of the width from the middle, as in the picture
+ALL.forEach((n, i) => {
+  const c = `rgb(${color(MIDDLE[i + 1]).map(c => Math.round(c * 255))})`, b = solos[n] = document.createElement("button");
+  b.textContent = title(n); b.title = `Play ${n} alone, or add it`; b.style.setProperty("--c", c); b.onclick = () => solo(n); $("bands").append(b);
+  zones[n] = ["right", "left"].map(from => {  // on the left half, measured from the right edge
+    const z = document.createElement("button"), name = document.createElement("span"), hz = document.createElement("small");
+    name.textContent = title(n); hz.textContent = RANGE[i + 1]; z.append(name, hz);
+    z.title = `Turn ${n} on or off. Heard at ${EDGES[i] * 16}–${EDGES[i + 1] * 16} Hz`; z.style.setProperty("--c", c);
+    z.style[from] = `calc(${50 + place(EDGES[i])}% + 2px)`; z.style.width = `calc(${place(EDGES[i + 1]) - place(EDGES[i])}% - 4px)`;
+    z.onclick = () => toggle(z, n); $("marks").append(z); return z;
+  });
+});
+
+let state = {}, dragging = 0;
+$("sound").onclick = () => please({ do: state.quiet ? "resume" : "quiet" });
+let volumeTimer;
+$("volume").oninput = e => { dragging = performance.now(); clearTimeout(volumeTimer);
+  volumeTimer = setTimeout(() => please({ do: "volume", value: +e.target.value }), 60); };
+$("measure").onclick = () => please({ do: "baseline", to: state.baseline === "measuring" ? "off" : "measure" });
+const artifacts = [...document.querySelectorAll("#artifacts button")];
+for (const b of artifacts) b.onclick = () => please({ do: "artifacts", to: b.dataset.to });
+$("above").onclick = () => please({ do: "baseline", to: state.baseline === "on" ? "off" : "on" });
+const fullScreen = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+
+function showState(k) {
+  state = k; $("ui").inert = $("marks").inert = false;
+  for (const n in mutes) press(mutes[n], k.sides.includes(n));
+  for (const n of ALL) { const on = k.bands.includes(n); for (const z of zones[n]) press(z, on); press(solos[n], on && k.bands.length < ALL.length); }
+  press($("sound"), !k.quiet); label($("sound"), k.quiet ? "Sound off" : "Sound on");
+  if (performance.now() - dragging > 800) $("volume").value = k.volume;
+  for (const b of artifacts) press(b, b.dataset.to === k.artifacts);
+  const busy = k.baseline === "measuring";
+  label($("measure"), busy ? `Sit still: ${k.baseline_s} of ${k.baseline_of} s (stop)` : k.baseline === "none" ? "Measure baseline" : "Measure baseline again");
+  $("above").hidden = busy || k.baseline === "none";
+  press($("above"), k.baseline === "on");
+}
+
+// The controls show while the mouse moves, then fade. With no picture to look at, they stay.
+let idle;
+function wake(ms = 3000) { document.body.classList.remove("still"); clearTimeout(idle);
+  if (pictureOn) idle = setTimeout(() => document.body.classList.add("still"), ms); }
+
+// The picture can be turned off, for slow computers. The choice is remembered in this browser.
+let pictureOn = true, startPicture = null;
+try { pictureOn = localStorage.getItem("picture") !== "off"; } catch {}
+function showPicture() {
+  $("c").hidden = !pictureOn; wake();
+  press($("picture"), pictureOn); label($("picture"), pictureOn ? "Picture on" : "Picture off");
+  if (pictureOn && startPicture) startPicture();
+  if (startPicture) showNumbers();
+}
+$("picture").onclick = () => { pictureOn = !pictureOn; try { localStorage.setItem("picture", pictureOn ? "on" : "off"); } catch {} showPicture(); };
+showPicture();
+
+// Live frequencies on the tallest peaks
+let numbersOn = true;
+try { numbersOn = localStorage.getItem("numbers") !== "off"; } catch {}
+function showNumbers() { $("peaks").hidden = !numbersOn || !pictureOn; press($("numbers"), numbersOn); label($("numbers"), numbersOn ? "Numbers on" : "Numbers off"); }
+$("numbers").onclick = () => { numbersOn = !numbersOn; try { localStorage.setItem("numbers", numbersOn ? "on" : "off"); } catch {} showNumbers(); };
+showNumbers();
+
+const flow = new EventSource("/all");
+let playing = null;
+flow.addEventListener("message", e => {
+  const m = JSON.parse(e.data); if (!m) return;
+  showState(m.controls);
+  if (m.session !== playing) { playing = m.session; say("The front line is now. Taller is louder. Move the mouse for controls.", 9); wake(8000); }
+});
+flow.addEventListener("end", () => { $("ui").inert = $("marks").inert = true; playing = null; say("The end.", 0); });
+flow.addEventListener("error", () => { $("ui").inert = $("marks").inert = true; playing = null; say("Waiting for Brainwave…", 0); });
+say("Waiting for Brainwave…", 0);
+
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  const k = e.key.toLowerCase();
+  if (k === "0") please({ do: "bands", bands: ["all"] });
+  else if (/^[1-5]$/.test(k)) solo(BANDS[k]);
+  else if (k === "l") mutes.left.click();
+  else if (k === "r") mutes.right.click();
+  else if (k === "n") $("numbers").click();
+  else if (k === "g") $("marks").classList.toggle("off");
+  else if (k === "f") fullScreen();
+});
+// Space is always sound on or off, even right after a click on another button. (Enter presses the button in focus.)
+for (const n of ["keydown", "keyup"]) addEventListener(n, e => {
+  if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  if (n === "keydown" && !e.repeat) { $("sound").click(); wake(); }
+}, true);
+for (const n of ["mousemove", "pointerdown"]) addEventListener(n, () => wake());
+</script>
+<script>
+"use strict";
+/* The sound as a landscape. The front line is now, timed to the speakers: low pitch in the middle, high at the edges; height is loudness.
+   Every older line slides back toward the horizon. Left forehead on the left, right forehead on the right.
+   Each sine that is playing raises a small hill at its own pitch; neighbors add up.
+   Not literal: the width of the hills, the glow, and the fading with distance. */
+const SECONDS = 10, COLS = 1024, POINTS = 320, STEP = 5, LOW = 1, HIGH = 45, HILL = .42;  // STEP: sound blocks between lines; HILL: width in Hz
+const cv = $("c");
+const gl = cv.getContext("webgl2", { antialias: false, alpha: false });
+if (!gl || !gl.getExtension("EXT_color_buffer_float")) {  // the controls and the sound still work
+  pictureOn = false; showPicture(); $("picture").disabled = true; say("This browser can't draw the picture (it needs WebGL 2). The sound keeps playing.", 0); throw new Error("no WebGL 2 float"); }
+
+const prog = (vs, fs) => {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t); gl.shaderSource(o, "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D;\n" + s); gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o));
+    gl.attachShader(p, o);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name; u[n] = gl.getUniformLocation(p, n); }
+  return { p, u };
+};
+
+// One line of the landscape: a strip from the line down to the ground, drawn far to near so that near hills hide far ones
+const ridge = prog(`
+uniform sampler2D land; uniform vec2 res; uniform float head, perSec; uniform int side, lines, front;
+out float below; out vec3 col; out float fog; out float lift;
+vec3 hue(float f) {  // ember, rose, violet, blue, sea green
+  vec3 c[5] = vec3[5](vec3(1., .42, .16), vec3(1., .30, .42), vec3(.70, .36, 1.), vec3(.28, .55, 1.), vec3(.22, .95, .82));
+  float x = clamp(log(f / 1.5) / log(30.), 0., .999) * 4.; int i = int(x); return mix(c[i], c[i + 1], x - float(i));
+}
+float at(int p, int c) { return c < 0 ? 0. : texelFetch(land, ivec2(p + side * ${POINTS}, c & ${COLS - 1}), 0).x; }
+void main() {
+  int i = lines - 1 - gl_InstanceID, p = gl_VertexID / 2;  // i = 0 is now
+  float newest = floor(head / ${STEP}.) * ${STEP}., c = i == 0 ? head : newest - float(i - 1) * ${STEP}.;
+  float age = max(0., (head - c) / perSec), far = age / ${SECONDS}., t = float(p) / ${POINTS - 1}.;
+  int c0 = int(floor(c)); float h = c0 < front ? 0. : mix(at(p, c0), at(p, min(c0 + 1, int(ceil(head)))), fract(c));
+  float s = 1. / (1. + 3.4 * far);                                       // perspective
+  float x = (side == 0 ? mix(0., -.965, t) : mix(0., .965, t)) * s;
+  float ground = mix(.60, -.72, (s - .2273) / .7727), up = 1.05 * pow(h, .85) * s;
+  float low = float(gl_VertexID % 2);
+  float y = low > .5 ? ground - .10 * s : ground + up + 6. / res.y;
+  gl_Position = vec4(x, y, 0., 1.);
+  below = low > .5 ? (up + .10 * s) * res.y * .5 : -3.;                  // pixels below the line
+  fog = pow(1. - far, 1.6) * (c0 < front ? 0. : 1.); lift = h;
+  col = hue(exp(mix(log(${LOW}.), log(${HIGH}.), t))) * (i == 0 ? 1.9 : .16 + 1.25 * pow(h, .7)) * (.25 + .75 * smoothstep(0., .1, h + (i == 0 ? .05 : .0)));
+}`, `
+in float below; in vec3 col; in float fog, lift; uniform float width; out vec4 o;
+void main() {
+  float d = below / max(length(vec2(dFdx(below), dFdy(below))), 1e-3);    // true distance to the line, also on steep slopes
+  float line = exp(-pow(abs(d) / width, 2.)), body = smoothstep(-1., 1.5, d);
+  vec3 c = col * (line * 1.5 + body * .10 * exp(-below / 60.) * (1. + 4. * lift));
+  o = vec4((c + vec3(.010, .011, .020) * body) * fog, max(body * .94, line * .5) * fog);
+}`);
+const quad = `out vec2 uv; void main() { vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.; uv = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }`;
+const blur = prog(quad, `in vec2 uv; uniform sampler2D t; uniform vec2 d; out vec4 o;
+void main() { vec3 c = vec3(0.); float w = 0.; for (int i = -8; i <= 8; i++) { float g = exp(-float(i * i) / 22.); c += g * texture(t, uv + d * float(i)).rgb; w += g; } o = vec4(c / w, 1.); }`);
+const show = prog(quad, `in vec2 uv; uniform sampler2D live, glow, haze; uniform float aspect; out vec4 o;
+float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  vec3 l = texture(live, uv).rgb + texture(glow, uv).rgb * .9 + texture(haze, uv).rgb * .8;
+  l = 1. - exp(-l * 1.2);
+  vec2 q = (uv - .5) * vec2(aspect, 1.);
+  vec3 bg = mix(vec3(.024, .026, .048), vec3(.012, .013, .024), smoothstep(0., .95, length(q)));
+  o = vec4(pow(bg + l, vec3(.92)) + (h(gl_FragCoord.xy) - .5) / 255., 1.);
+}`);
+
+let W = 0, H = 0, T = {};
+const target = (w, h) => {
+  const t = gl.createTexture(), f = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+  for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, f, w, h };
+};
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
+  if (!w || !h || (w === W && h === H)) return;
+  W = cv.width = w; H = cv.height = h;
+  for (const k in T) { gl.deleteTexture(T[k].t); gl.deleteFramebuffer(T[k].f); }
+  const q = [Math.ceil(w / 4), Math.ceil(h / 4)], e = [Math.ceil(w / 12), Math.ceil(h / 12)];
+  T = { live: target(w, h), a: target(...q), b: target(...q), c: target(...e), d: target(...e) };
+}
+
+// The landscape's history: one row per block of sound, both sides next to each other
+const land = gl.createTexture(), blank = new Float32Array(POINTS * 2);
+gl.bindTexture(gl.TEXTURE_2D, land); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, POINTS * 2, COLS);
+for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+const keep = (n, a) => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, land);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, n & (COLS - 1), POINTS * 2, 1, gl.RED, gl.FLOAT, a); };
+const PITCH = Float32Array.from({ length: POINTS }, (_, i) => LOW * Math.pow(HIGH / LOW, i / (POINTS - 1)));
+function hills(sides, level) {
+  const a = new Float32Array(POINTS * 2);
+  sides.forEach((s, side) => { for (const [f, v] of s) {
+    if (v < .0005) continue;
+    const from = Math.max(0, Math.floor(Math.log(Math.max(f - 1.3, LOW) / LOW) / Math.log(HIGH / LOW) * (POINTS - 1)));
+    for (let i = from; i < POINTS && PITCH[i] < f + 1.3; i++) a[side * POINTS + i] += v * level * Math.exp(-(((PITCH[i] - f) / HILL) ** 2));
+  } });
+  return a;
+}
+
+const recent = [];  // the last second or so, for the numbers
+let session = null, newest = -1, first = 0, hop = 1 / 64, base = 0, lag = 0;
+flow.addEventListener("message", e => {
+  if (!pictureOn) return;
+  heardAt = performance.now();
+  const m = JSON.parse(e.data), now = performance.now(); if (!m || m.n === newest && m.session === session) return;
+  const at = now - m.n * m.hop * 1000;
+  if (m.session !== session) {
+    session = m.session; hop = m.hop; newest = m.n - 1; first = m.n; base = at; lag = m.lag;
+    for (let i = 0; i < COLS; i++) keep(i, blank);
+  }
+  for (let n = Math.max(newest + 1, m.n - COLS + 1); n < m.n; n++) keep(n, blank);  // missed blocks stay empty
+  const row = hills(m.all, m.level); keep(m.n, row); recent[m.n & 63] = { n: m.n, row, sines: m.all }; newest = m.n;
+  base += (at - base) * (Math.abs(at - base) > 400 ? 1 : .02);  // steady clock from uneven arrivals
+  lag += (m.lag - lag) * .1;
+});
+
+const pass = (p, to) => { gl.bindFramebuffer(gl.FRAMEBUFFER, to ? to.f : null); gl.viewport(0, 0, to ? to.w : W, to ? to.h : H); gl.useProgram(p.p); };
+const tex = (loc, n, t) => { gl.activeTexture(gl.TEXTURE0 + n); gl.bindTexture(gl.TEXTURE_2D, t.t || t); gl.uniform1i(loc, n); };
+const smear = (from, mid, to, s) => { pass(blur, mid); tex(blur.u.t, 0, from); gl.uniform2f(blur.u.d, s / mid.w, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  pass(blur, to); tex(blur.u.t, 0, mid); gl.uniform2f(blur.u.d, 0, s / to.h); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+gl.bindVertexArray(gl.createVertexArray());
+/* The numbers. Each is the measured frequency of the strongest sine in a peak of the front line, not a step on a scale.
+   They ride along with their peak. The digits change at most 8 times a second so they can be read. */
+const PER_SIDE = 4, SMALLEST = .10, tags = [[], []];
+function peaksAt(r, side) {
+  const out = [];
+  for (let i = 1; i < POINTS - 1; i++) {
+    const at = side * POINTS + i, h = r.row[at];
+    if (h < SMALLEST || h < r.row[at - 1] || h <= r.row[at + 1]) continue;
+    let best = null;
+    for (const [f, v] of r.sines[side] || []) if (Math.abs(f - PITCH[i]) < .6 && (!best || v > best[1])) best = [f, v];
+    if (best) out.push({ f: best[0], x: i / (POINTS - 1), h });
+  }
+  out.sort((a, b) => b.h - a.h);
+  const kept = [];
+  for (const p of out) if (kept.length < PER_SIDE && kept.every(q => Math.abs(q.x - p.x) * innerWidth * .4825 > 58)) kept.push(p);  // room for the text
+  return kept;
+}
+function numbers(now, dt, head) {
+  const n = Math.floor(head), r = recent[n & 63], fresh = r && r.n === n && now - heardAt < 700;
+  for (const side of [0, 1]) {
+    const found = fresh ? peaksAt(r, side) : [], T = tags[side];
+    for (const t of T) {
+      let p = null;
+      for (const q of found) if (!q.taken && Math.abs(q.x - t.x) < .035 && (!p || Math.abs(q.x - t.x) < Math.abs(p.x - t.x))) p = q;
+      if (p) { p.taken = true; t.seen = now; t.to = p; }
+      const k = 1 - Math.exp(-dt / .07); t.x += k * (t.to.x - t.x); t.h += k * (t.to.h - t.h);
+      if (now - t.said > 125) { t.said = now; t.text.nodeValue = t.to.f.toFixed(1); }
+      t.el.style.opacity = now - t.seen < 150 && now - t.born > 120 ? .95 : 0;
+      const y = -.72 + 1.05 * Math.pow(t.h, .85), px = innerWidth * (.5 + (side ? 1 : -1) * .4825 * t.x), py = innerHeight * (1 - y) / 2;  // same place as in the picture
+      t.el.style.transform = `translate(${px.toFixed(1)}px, ${Math.max(104, py - 32).toFixed(1)}px) translateX(-50%)`;
+    }
+    for (const p of found) if (!p.taken && T.length < PER_SIDE * 2) {
+      const el = document.createElement("span"), text = document.createTextNode(p.f.toFixed(1)), hz = document.createElement("small");
+      hz.textContent = " Hz"; el.append(text, hz); el.style.color = `rgb(${color(p.f).map(c => Math.round(255 * (.5 + .5 * c)))})`;
+      $("peaks").append(el); T.push({ el, text, x: p.x, h: p.h, to: p, born: now, seen: now, said: now });
+    }
+    tags[side] = T.filter(t => now - t.seen < 500 || (t.el.remove(), false));
+  }
+}
+
+let running = false, before = 0, heardAt = 0;
+function frame(now) {
+  if (!pictureOn) { running = false; return; }
+  requestAnimationFrame(frame); resize();
+  if (!W) return;
+  const dt = Math.min(.1, Math.max(0, now - before) / 1000); before = now;
+  const per = 1 / hop, head = session === null ? 0 : Math.min(newest, (now - base - Math.max(0, lag - 15)) / 1000 * per);  // this moment is reaching the speakers
+  pass(ridge, T.live); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  if (numbersOn && session !== null) numbers(now, dt, head);
+  if (session !== null && head > first) {
+    const u = ridge.u; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    tex(u.land, 0, land); gl.uniform2f(u.res, W, H); gl.uniform1f(u.head, head); gl.uniform1f(u.perSec, per); gl.uniform1i(u.front, first);
+    gl.uniform1f(u.width, Math.max(1.1, H / 850));
+    const lines = Math.floor(SECONDS * per / STEP) + 1; gl.uniform1i(u.lines, lines);
+    for (const s of [0, 1]) { gl.uniform1i(u.side, s); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, POINTS * 2, lines); }
+    gl.disable(gl.BLEND);
+  }
+  smear(T.live, T.a, T.b, 1.3); smear(T.b, T.c, T.d, 1.6);
+  pass(show, null); tex(show.u.live, 0, T.live); tex(show.u.glow, 1, T.b); tex(show.u.haze, 2, T.d); gl.uniform1f(show.u.aspect, W / H);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+startPicture = () => { if (!running) { running = true; requestAnimationFrame(frame); } };
+showPicture();
+</script>
+</html>
