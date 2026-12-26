@@ -6,11 +6,19 @@ You can try it without a headset: a 2-minute recording of real EEG is included.
 
 ![The spectrogram: a glowing landscape of ridges, left forehead on the left and right on the right, with live frequencies such as 4.8 Hz on the tallest peaks](images/visualizer.png)
 
-*The live spectrogram, playing the included recording. The front line is what you hear now; its history slides back. Left forehead on the left, right on the right.*
+*The live spectrogram plays your brainwaves from a live device or recording. Many controls are accessible too from the visualizer interface.*
 
-## How it's different
+## How it works & How it's different
 
-EEG is usually grouped into five bands (delta, theta, alpha, beta, gamma). Audio neurofeedback then typically assigns a tone, chime or sound to each. This skips the bands and plays the frequencies themselves. There is no score, reward or target.
+For each EEG site, at least 64 times a second:
+
+1. **Filter.** 1-45 Hz bandpass, with notches at 50 and 60 Hz for mains hum.
+2. **Check for artifacts.** If the last second swings too far, that side goes silent.
+3. **Analyze.** An FFT of the last second, with a Hann window. On its own this gives 1 Hz steps.
+4. **Refine.** Frequency reassignment: a second FFT, using the derivative of the window, gives the instantaneous frequency at every step, so a frequency can fall anywhere between them.
+5. **Play.** Every step from 1 to 45 Hz drives a sine at 16 times its instantaneous frequency, as loud as it measured, and phase-locked to the EEG.
+
+EEG is usually grouped into five bands (delta, theta, alpha, beta, gamma). Audio neurofeedback then typically assigns a tone, chime, or sound to each. Our code skips the bands and plays the frequencies themselves. There is no score, reward or target, but it can still be used for training bands like alpha and beta up or down just by isolating that band and listening, or using the baseline feature to only sonify detected levels above the baseline.
 
 Four octaves up means 16 times the frequency, so 1-45 Hz in the EEG is heard at 16-720 Hz:
 
@@ -26,23 +34,27 @@ To shift by a different amount, use `--octaves`, for example `--octaves 5`.
 
 ## History
 
-Starting in 2014, I began exploring state-of-the-art EEG neurofeedback systems, from consumer devices to high-end, week-long lab experiences. Eventually I realized that wherever I went, arbitrary tones or "rewards" were being programmatically assigned to different EEG bands. I began to wonder, why couldn't I just hear my brainwaves more directly, with as much resolution as possible?
+In 2014, Josh Whiton ([@joshwhiton](https://x.com/joshwhiton)) began exploring EEG neurofeedback systems, from consumer devices to state-of-the-art, high-end, week-long lab experiences. After a bunch of years, Josh realized that all the systems he tried worked similarly in that they assigned arbitrary tones or "rewards" to different EEG bands. He began to wonder, why couldn't he just hear his individual brainwaves more directly?
 
-The idea for the pure sonification of brainwaves was born, and I called up my friend CJ Carr to code it into reality. It worked, but I got busy, and shelved it.
+The idea to move the EEG frequencies into the audible spectrum was born in 2018, and he called up CJ Carr to code it into reality. By 2019 they had a working prototype, but shelved it and got busy with other things. Then in the Winter of 2026, Josh had some agents dig up the old code, rewrite, refresh, and expand it, culminating in this public repo, 7 years after CJ's initial code, marking its first public release.
 
-I had another question that remains to this day. If the brain is given faithful feedback on its own activity, could the brain itself begin to modify its behavior without conscious effort? If so, it would probably take a lot more exposure, the current [latency](#latency) might still be too great, and what would such a feedback loop do – make a person enlightened, or crazy? We still don't know. But in my experience, hearing these brainwave sounds in near real-time is at least very mesmerizing.
+## Open Questions
 
-If you try it, please share what you experience and how you're using it by opening an issue. Or to share privately, message me on X: [@joshwhiton](https://x.com/joshwhiton).
+One of the very first questions at the genesis of this project remains to this day: what happens when the brain is given real-time feedback on its own activity, without programmatic rewards? Might the brain itself, without conscious effort, begin to modify its behavior or re-organize?
+
+If so, it would probably take a lot of exposure time, and the current [latency](#latency) might still be too great for the brain to really make the connection. But if it did, what would such a feedback loop do? Would a brain find greater peace and enlightenment, or go crazy? We still don't know. But hearing these brainwave sounds in near real-time is at least very mesmerizing.
+
+If you try it, let us know what you experience and how you're using it by opening an issue. Or to share privately, message [@joshwhiton](https://x.com/joshwhiton) or [@dadabots](https://x.com/dadabots) on X.
 
 ## Equipment
 
-The method isn't tied to any headset: it needs one or more EEG electrodes, ideally read at 250 or 256 samples a second. Right now the code is configured for the Muse S Athena (the only device I have on hand). It is read through [BrainFlow](https://brainflow.org), which supports many others, and adding one takes some code, in `Shared/reader/reader.py`, `Shared/sources.py` and `Sonification/live/brainwave.py`.
+The method isn't tied to any particular headset or EEG rig; it needs one or more EEG electrodes, ideally read at 250 or 256 samples a second. Right now the code is configured for the Muse S Athena (the only device I have on hand right now) but more will be configured soon. It's read through [BrainFlow](https://brainflow.org), which supports many other devices, and adding one takes some code in `Shared/reader/reader.py`, `Shared/sources.py` and `Sonification/live/brainwave.py`.
 
 ## Setup
 
 You need a Mac with Apple silicon, macOS 14 or later, and Python 3.12 (`brew install python@3.12`). Intel Macs aren't supported yet: setup installs only the Apple silicon versions of its libraries.
 
-1. Clone this repository with Git. (If you download the ZIP instead, macOS may refuse to open the files you double-click below.)
+1. Clone this repository with Git. (GitHub's **Download ZIP** button also works, but macOS may then refuse to open the files you double-click below.)
 2. In the terminal, in the folder you cloned, run one of these:
 
 ```bash
@@ -109,7 +121,7 @@ python brainwave.py --source muse --volume 0.3 --channels AF7 AF8
 
 AF7 and AF8 are also the default if your equipment has them; otherwise it's the first two electrodes. The Muse also has TP9 and TP10, at the ears, but they are less reliable: they need good contact with the skin, and hair gets in the way. One name plays in both ears. To change electrodes, stop and start again.
 
-## The control panel
+## Visualizer & Control Panel
 
 The control panel is a web page with a live spectrogram and all the controls. It runs only on your computer, at http://127.0.0.1:8765/.
 
@@ -124,19 +136,17 @@ Move the mouse to show the controls; they fade when you stop. They always show w
 - **Bands, along the top:** click one to hear it alone, then others to add them. Click off the last one and everything comes back.
 - **Sound on** and the slider: silence and volume.
 - **Measure baseline:** sit still through 15 clean seconds of silence. After that you hear and see only what rises above your baseline, so sitting still is mostly quiet. **Only above baseline** turns this off and on.
-- **Non-brain artifact reduction:** how readily blinks, movement and muscle are silenced: **Off**, **Light** or **Strong**. You can change it at any time. [How it works](#blinks-movement-and-other-artifacts).
+- **Non-brain artifact reduction:** how readily blinks, movement and muscle are silenced: **Off**, **Light** or **Strong**. You can change it at any time.
 - **Numbers on** and **Picture on:** hide the numbers, or turn the whole picture off on a slow computer. The sound and controls keep working.
 
-Whatever you turn off, the volume of everything else stays the same.
-
-| Key | What it does |
-|---|---|
-| `L`, `R` | mute or unmute a side |
+| Key        | What it does                                   |
+| ---------- | ---------------------------------------------- |
+| `L`, `R`   | mute or unmute a side                          |
 | `1` to `5` | hear a band alone, or add it, like the top row |
-| `0` | all bands again |
-| `Space` | sound on or off |
-| `N`, `G` | numbers, band labels |
-| `F` | full screen |
+| `0`        | all bands again                                |
+| `Space`    | sound on or off                                |
+| `N`, `G`   | numbers, band labels                           |
+| `F`        | full screen                                    |
 
 ## Let an AI agent run the session
 
@@ -166,15 +176,6 @@ The agent can't hear the sound; it only sees numbers. If it runs on a cloud mode
 
 Use `textview.py` to check the headset's fit, and to see whether a sound may be muscle, movement or mains hum instead of brain.
 
-## How it works
-
-For each side, at least 64 times a second:
-
-1. **Filter.** 1-45 Hz bandpass, with notches at 50 and 60 Hz for mains hum.
-2. **Check for artifacts.** If the last second swings too far, that side goes silent.
-3. **Analyze.** An FFT of the last second, with a Hann window. On its own this gives 1 Hz steps.
-4. **Refine.** Frequency reassignment: a second FFT, using the derivative of the window, gives the instantaneous frequency at every step, so a frequency can fall anywhere between them.
-5. **Play.** Every step from 1 to 45 Hz drives a sine at 16 times its instantaneous frequency, as loud as it measured. Each sine is kept in phase with the EEG (at 16 times its phase), so parts that reinforce or cancel in the EEG do the same in the sound.
 
 ### Blinks, movement and other artifacts
 
@@ -232,14 +233,8 @@ The headset is read by BrainFlow, someone else's code, so it runs as a separate 
 - **Frequent silence** means artifacts. Try **Light** if it is on Strong, sit still, relax your jaw, and check the headset's fit with `textview.py`.
 - **Volume seems wrong** after the headset settles: run `python ctl.py band full recalibrate`.
 
-## Credits
-
-Concept (2018) and direction by Josh Whiton. Copyright 2019-2026 Josh Whiton.
-
-Original 2019 instantaneous-frequency version programmed by CJ Carr.
-
-The headset is read with [BrainFlow](https://brainflow.org).
-
 ## License
+
+Copyright 2019-2026 Josh Whiton.
 
 [AGPL-3.0](LICENSE). You may use, change, share and even sell it. If you pass it on, or let people use your changed version over a network, you have to offer them your source code under the same license. To use it without that condition, ask about a commercial license by opening an issue.
