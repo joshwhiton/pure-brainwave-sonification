@@ -36,7 +36,7 @@ To shift by a different amount, use `--octaves`, for example `--octaves 5`.
 
 In 2014, Josh Whiton ([@joshwhiton](https://x.com/joshwhiton)) began exploring EEG neurofeedback systems, from consumer devices to state-of-the-art, high-end, week-long lab experiences. After a bunch of years, Josh realized that all the systems he tried worked similarly in that they assigned arbitrary tones or "rewards" to different EEG bands. He began to wonder, why couldn't he just hear his individual brainwaves more directly?
 
-The idea to move the EEG frequencies into the audible spectrum was born in 2018, and he called up CJ Carr to code it into reality. By 2019 they had a working prototype, but shelved it and got busy with other things. Then in the Winter of 2026, Josh had some agents dig up the old code, rewrite, refresh, and expand it, culminating in this public repo, 7 years after CJ's initial code, marking its first public release.
+The idea to move the EEG frequencies into the audible spectrum was born in 2018, and he called up the inimitable CJ Carr [@dadabots](https://x.com/dadabots) to code it into reality. By 2019 they had a working prototype, but shelved it and got busy with other things. Then in the Winter of 2026, Josh had some agents dig up the old code, rewrite, refresh, and expand it, culminating in this public repo, 7 years after CJ's initial code, marking its first public release.
 
 ## Open Questions
 
@@ -44,7 +44,7 @@ One of the very first questions at the genesis of this project remains to this d
 
 If so, it would probably take a lot of exposure time, and the current [latency](#latency) might still be too great for the brain to really make the connection. But if it did, what would such a feedback loop do? Would a brain find greater peace and enlightenment, or go crazy? We still don't know. But hearing these brainwave sounds in near real-time is at least very mesmerizing.
 
-If you try it, let us know what you experience and how you're using it by opening an issue. Or to share privately, message [@joshwhiton](https://x.com/joshwhiton) or [@dadabots](https://x.com/dadabots) on X.
+If you try it, let us know what you experience and how you're using it by opening an issue. Or to share privately, message [@joshwhiton](https://x.com/joshwhiton) on X.
 
 ## Equipment
 
