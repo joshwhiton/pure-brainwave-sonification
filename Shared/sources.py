@@ -4,17 +4,24 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
+COUNTS_TO_UV = 4.5 / 24 / (2**23 - 1) * 1e6  # OpenBCI Cyton (ADS1299) at gain 24
+
+
+def load_packets(path):
+    """Cyton packet logs, JSON [[id, [8 counts]], ...] -> (n, 8) microvolts."""
+    return np.array([p[1] for p in json.loads(Path(path).read_text())], dtype=np.float64) * COUNTS_TO_UV
 
 
 class Playback:
-    def __init__(self, path=None, start_s=30.0, loop=False):  # no path: the 2019 recording
+    def __init__(self, path=None, start_s=30.0, loop=False):  # no path: a 2019 recording, not in the public version
         self.loop = loop
         if str(path).endswith(".npz"):  # raw EEG saved by one of these programs
             d = np.load(path)
             x, self.fs, self.names = d["eeg_uv"].astype(float), int(d["fs"]), [str(n) for n in d["names"]]
-        else:  # 2019 packet log
-            from recordings import RECORDING, load_packets
-            x, self.fs, self.names = load_packets(path or RECORDING), 250, [f"ch{i}" for i in range(8)]
+        else:  # .txt packet log
+            if path is None:
+                from recordings import RECORDING as path
+            x, self.fs, self.names = load_packets(path), 250, [f"ch{i}" for i in range(8)]
         self.x, self.q, self.ev, self.gaps = x[int(start_s * self.fs):], queue.Queue(), threading.Event(), 0
 
     def start(self):
